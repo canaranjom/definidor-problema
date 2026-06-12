@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Definidor de Problemas</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0d0d;
+    --surface: #161616;
+    --border: #2a2a2a;
+    --accent: #e8c547;
+    --accent2: #c4f47a;
+    --text: #f0ede6;
+    --muted: #888;
+    --danger: #f47a7a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Noise texture overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.6;
+  }
+
+  .container {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 60px 24px 120px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Header */
+  header {
+    margin-bottom: 64px;
+    animation: fadeDown 0.8s ease both;
+  }
+
+  .eyebrow {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 16px;
+  }
+
+  h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(36px, 6vw, 64px);
+    font-weight: 900;
+    line-height: 1.05;
+    margin-bottom: 20px;
+  }
+
+  h1 span {
+    color: var(--accent);
+    font-style: italic;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 300;
+    line-height: 1.6;
+    max-width: 480px;
+  }
+
+  /* Progress bar */
+  .progress-wrap {
+    margin-bottom: 48px;
+    animation: fadeDown 0.8s 0.1s ease both;
+  }
+
+  .progress-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+
+  .progress-label span {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .progress-label .step-name {
+    color: var(--accent);
+  }
+
+  .progress-track {
+    height: 2px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: visible;
+    position: relative;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 2px;
+    transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+  }
+
+  .progress-fill::after {
+    content: '';
+    position: absolute;
+    right: -4px;
+    top: -3px;
+    width: 8px;
+    height: 8px;
+    background: var(--accent2);
+    border-radius: 50%;
+    box-shadow: 0 0 12px var(--accent2);
+  }
+
+  /* Steps */
+  .step {
+    display: none;
+    animation: fadeUp 0.5s ease both;
+  }
+
+  .step.active { display: block; }
+
+  .step-number {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    margin-bottom: 8px;
+  }
+
+  .step-question {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(22px, 4vw, 32px);
+    font-weight: 700;
+    line-height: 1.25;
+    margin-bottom: 10px;
+  }
+
+  .step-hint {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 28px;
+    line-height: 1.6;
+    padding-left: 14px;
+    border-left: 2px solid var(--border);
+  }
+
+  .step-hint em {
+    color: #aaa;
+    font-style: normal;
+  }
+
+  /* Inputs */
+  textarea, input[type="text"] {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 18px 20px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    resize: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    outline: none;
+  }
+
+  textarea { min-height: 140px; }
+
+  textarea:focus, input[type="text"]:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(232, 197, 71, 0.12);
+  }
+
+  textarea::placeholder, input::placeholder {
+    color: #444;
+  }
+
+  /* Template pill step */
+  .template-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+
+  .template-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .template-field label {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  /* Navigation */
+  .nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 32px;
+    gap: 12px;
+  }
+
+  .btn {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    border: none;
+    border-radius: 6px;
+    padding: 13px 28px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    letter-spacing: 0.01em;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #0d0d0d;
+  }
+
+  .btn-primary:hover {
+    background: #f0d060;
+    transform: translateY(-1px);
+    box-shadow: 0 8px 24px rgba(232, 197, 71, 0.25);
+  }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+
+  .btn-secondary:hover {
+    color: var(--text);
+    border-color: #444;
+  }
+
+  .btn-generate {
+    background: var(--accent2);
+    color: #0d0d0d;
+    flex: 1;
+  }
+
+  .btn-generate:hover {
+    background: #d4ff8a;
+    transform: translateY(-1px);
+    box-shadow: 0 8px 24px rgba(196, 244, 122, 0.3);
+  }
+
+  /* Result section */
+  #result-section {
+    display: none;
+    animation: fadeUp 0.6s ease both;
+  }
+
+  .result-header {
+    margin-bottom: 32px;
+  }
+
+  .result-header h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 28px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+
+  .result-header p {
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .result-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 24px;
+  }
+
+  .result-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255,255,255,0.02);
+  }
+
+  .result-topbar span {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+  }
+
+  .btn-copy {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    padding: 7px 16px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--accent);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-copy:hover {
+    background: rgba(232, 197, 71, 0.1);
+    border-color: var(--accent);
+  }
+
+  .btn-copy.copied {
+    background: rgba(196, 244, 122, 0.15);
+    border-color: var(--accent2);
+    color: var(--accent2);
+  }
+
+  .result-text {
+    padding: 28px;
+    font-size: 16px;
+    line-height: 1.8;
+    color: var(--text);
+    font-weight: 300;
+  }
+
+  .result-text strong {
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  /* Decorative elements */
+  .deco-line {
+    width: 40px;
+    height: 2px;
+    background: var(--accent);
+    margin: 24px 0;
+  }
+
+  /* Actions at bottom */
+  .result-actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .btn-restart {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 13px;
+    padding: 11px 22px;
+  }
+
+  .btn-restart:hover {
+    color: var(--text);
+    border-color: #555;
+  }
+
+  /* Loading state */
+  .loading-text {
+    display: none;
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    color: var(--accent);
+    margin-top: 16px;
+    animation: pulse 1.4s infinite;
+  }
+
+  .loading-text.visible { display: block; }
+
+  /* Char counter */
+  .char-count {
+    text-align: right;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--border);
+    margin-top: 6px;
+    transition: color 0.2s;
+  }
+
+  .char-count.warn { color: var(--danger); }
+
+  /* Animations */
+  @keyframes fadeDown {
+    from { opacity: 0; transform: translateY(-16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  /* Separator dots */
+  .steps-dots {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 48px;
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--border);
+    transition: all 0.3s ease;
+  }
+
+  .dot.done { background: var(--accent); }
+  .dot.active { background: var(--accent2); transform: scale(1.4); }
+
+  @media (max-width: 480px) {
+    .container { padding: 40px 16px 80px; }
+    header { margin-bottom: 40px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="eyebrow">Herramienta de diagnóstico</div>
+    <h1>Define tu<br><span>problema</span></h1>
+    <p class="subtitle">Responde 5 preguntas guiadas para articular el problema que quieres automatizar — sin tecnicismos.</p>
+  </header>
+
+  <!-- Dots -->
+  <div class="steps-dots" id="dots"></div>
+
+  <!-- Progress -->
+  <div class="progress-wrap" id="progress-wrap">
+    <div class="progress-label">
+      <span id="progress-step-label">Paso 1 de 5</span>
+      <span class="step-name" id="progress-step-name">El dolor</span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="progress-fill" style="width: 20%"></div>
+    </div>
+  </div>
+
+  <!-- STEP 1 -->
+  <div class="step active" id="step-1">
+    <div class="step-number">01 / 05 — El dolor principal</div>
+    <div class="step-question">¿Cuál es la tarea más frustrante o repetitiva que le quita tiempo a tu equipo?</div>
+    <div class="step-hint">
+      Piensa en lo que más te genera estrés o lo que haces una y otra vez sin que agregue valor real.<br>
+      <em>Ej: "Cada semana copio datos de correos a una hoja de cálculo manualmente"</em>
+    </div>
+    <textarea id="a1" placeholder="Describe aquí el dolor o frustración principal..." maxlength="600"></textarea>
+    <div class="char-count" id="c1">0 / 600</div>
+    <div class="nav">
+      <span></span>
+      <button class="btn btn-primary" onclick="next(1)">Continuar →</button>
+    </div>
+  </div>
+
+  <!-- STEP 2 -->
+  <div class="step" id="step-2">
+    <div class="step-number">02 / 05 — El flujo actual</div>
+    <div class="step-question">¿Cuáles son los pasos exactos que siguen hoy para realizar esa tarea?</div>
+    <div class="step-hint">
+      Describe el proceso desde el inicio hasta el final, como si le explicaras a alguien nuevo.<br>
+      <em>Ej: "1. Llega un correo → 2. Abro Excel → 3. Copio los datos → 4. Envío un resumen por WhatsApp"</em>
+    </div>
+    <textarea id="a2" placeholder="Escribe los pasos del proceso actual, uno por uno..." maxlength="800"></textarea>
+    <div class="char-count" id="c2">0 / 800</div>
+    <div class="nav">
+      <button class="btn btn-secondary" onclick="prev(2)">← Atrás</button>
+      <button class="btn btn-primary" onclick="next(2)">Continuar →</button>
+    </div>
+  </div>
+
+  <!-- STEP 3 -->
+  <div class="step" id="step-3">
+    <div class="step-number">03 / 05 — Las herramientas</div>
+    <div class="step-question">¿Qué aplicaciones, plataformas o documentos están involucrados?</div>
+    <div class="step-hint">
+      Menciona todas las herramientas que tocas durante el proceso, aunque parezcan obvias.<br>
+      <em>Ej: Gmail, WhatsApp, Google Sheets, un CRM, Slack, archivos PDF, un sistema interno...</em>
+    </div>
+    <textarea id="a3" placeholder="Lista las herramientas que usas actualmente..." maxlength="400"></textarea>
+    <div class="char-count" id="c3">0 / 400</div>
+    <div class="nav">
+      <button class="btn btn-secondary" onclick="prev(3)">← Atrás</button>
+      <button class="btn btn-primary" onclick="next(3)">Continuar →</button>
+    </div>
+  </div>
+
+  <!-- STEP 4 -->
+  <div class="step" id="step-4">
+    <div class="step-number">04 / 05 — El resultado ideal</div>
+    <div class="step-question">¿Qué debería pasar mágicamente para que esta tarea deje de ser un problema?</div>
+    <div class="step-hint">
+      No te limites por lo técnico. Imagina que tienes un asistente perfecto — ¿qué haría?<br>
+      <em>Ej: "Que al llegar el correo, los datos aparezcan ya en mi sistema sin que yo haga nada"</em>
+    </div>
+    <textarea id="a4" placeholder="Describe el escenario ideal, sin restricciones técnicas..." maxlength="600"></textarea>
+    <div class="char-count" id="c4">0 / 600</div>
+    <div class="nav">
+      <button class="btn btn-secondary" onclick="prev(4)">← Atrás</button>
+      <button class="btn btn-primary" onclick="next(4)">Continuar →</button>
+    </div>
+  </div>
+
+  <!-- STEP 5 — Template -->
+  <div class="step" id="step-5">
+    <div class="step-number">05 / 05 — La plantilla</div>
+    <div class="step-question">Completa los espacios para afinar la definición</div>
+    <div class="step-hint">
+      Esta estructura convierte tu problema en algo accionable y claro para quien te va a ayudar a automatizarlo.
+    </div>
+    <div class="template-grid">
+      <div class="template-field">
+        <label>Evento disparador</label>
+        <input type="text" id="t1" placeholder='Ej: "llega una solicitud por correo"' maxlength="120">
+      </div>
+      <div class="template-field">
+        <label>Tarea manual que realizas</label>
+        <input type="text" id="t2" placeholder='Ej: "copio los datos al CRM manualmente"' maxlength="120">
+      </div>
+      <div class="template-field">
+        <label>Aplicación donde ocurre</label>
+        <input type="text" id="t3" placeholder='Ej: "en Google Sheets y luego en HubSpot"' maxlength="100">
+      </div>
+      <div class="template-field">
+        <label>Tiempo que te toma</label>
+        <input type="text" id="t4" placeholder='Ej: "~30 minutos por solicitud, 5 veces al día"' maxlength="80">
+      </div>
+      <div class="template-field">
+        <label>Dolor o consecuencia</label>
+        <input type="text" id="t5" placeholder='Ej: "errores de captura y retrasos en la respuesta al cliente"' maxlength="120">
+      </div>
+    </div>
+    <div class="nav">
+      <button class="btn btn-secondary" onclick="prev(5)">← Atrás</button>
+      <button class="btn btn-generate" onclick="generate()">✦ Generar definición</button>
+    </div>
+    <div class="loading-text" id="loading">Construyendo tu definición de problema...</div>
+  </div>
+
+  <!-- RESULT -->
+  <div id="result-section">
+    <div class="result-header">
+      <div class="eyebrow">Definición generada</div>
+      <h2>Tu problema, articulado.</h2>
+      <p>Copia este párrafo y compártelo con quien te va a ayudar a automatizarlo.</p>
+    </div>
+
+    <div class="result-box">
+      <div class="result-topbar">
+        <span>DEFINICIÓN DE PROBLEMA</span>
+        <button class="btn-copy" id="copy-btn" onclick="copyText()">COPIAR</button>
+      </div>
+      <div class="result-text" id="result-text"></div>
+    </div>
+
+    <div class="deco-line"></div>
+
+    <div class="result-actions">
+      <button class="btn btn-restart" onclick="restart()">↺ Volver a empezar</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const STEPS = 5;
+  const stepNames = ['El dolor', 'El flujo', 'Las herramientas', 'El ideal', 'La plantilla'];
+
+  // Build dots
+  const dotsContainer = document.getElementById('dots');
+  for (let i = 1; i <= STEPS; i++) {
+    const d = document.createElement('div');
+    d.className = 'dot' + (i === 1 ? ' active' : '');
+    d.id = 'dot-' + i;
+    dotsContainer.appendChild(d);
+  }
+
+  // Char counters
+  ['a1','a2','a3','a4'].forEach((id, idx) => {
+    const el = document.getElementById(id);
+    const counter = document.getElementById('c' + (idx + 1));
+    const max = parseInt(el.getAttribute('maxlength'));
+    el.addEventListener('input', () => {
+      const len = el.value.length;
+      counter.textContent = len + ' / ' + max;
+      counter.classList.toggle('warn', len > max * 0.9);
+    });
+  });
+
+  function setStep(from, to) {
+    document.getElementById('step-' + from).classList.remove('active');
+    document.getElementById('step-' + to).classList.add('active');
+
+    // Update dots
+    for (let i = 1; i <= STEPS; i++) {
+      const dot = document.getElementById('dot-' + i);
+      dot.className = 'dot';
+      if (i < to) dot.classList.add('done');
+      else if (i === to) dot.classList.add('active');
+    }
+
+    // Update progress
+    const pct = (to / STEPS) * 100;
+    document.getElementById('progress-fill').style.width = pct + '%';
+    document.getElementById('progress-step-label').textContent = 'Paso ' + to + ' de ' + STEPS;
+    document.getElementById('progress-step-name').textContent = stepNames[to - 1];
+
+    // Scroll top
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function next(current) {
+    if (current < STEPS) setStep(current, current + 1);
+  }
+
+  function prev(current) {
+    if (current > 1) setStep(current, current - 1);
+  }
+
+  function getValue(id) {
+    const el = document.getElementById(id);
+    return el ? el.value.trim() : '';
+  }
+
+  function generate() {
+    const a1 = getValue('a1');
+    const a2 = getValue('a2');
+    const a3 = getValue('a3');
+    const a4 = getValue('a4');
+    const t1 = getValue('t1');
+    const t2 = getValue('t2');
+    const t3 = getValue('t3');
+    const t4 = getValue('t4');
+    const t5 = getValue('t5');
+
+    // Show loading
+    document.getElementById('loading').classList.add('visible');
+
+    setTimeout(() => {
+      document.getElementById('loading').classList.remove('visible');
+      buildResult(a1, a2, a3, a4, t1, t2, t3, t4, t5);
+    }, 1200);
+  }
+
+  function buildResult(a1, a2, a3, a4, t1, t2, t3, t4, t5) {
+    // Hide steps UI
+    document.getElementById('step-5').classList.remove('active');
+    document.getElementById('progress-wrap').style.display = 'none';
+    document.getElementById('dots').style.display = 'none';
+
+    // Build paragraph
+    let parts = [];
+
+    // Sentence 1: the pain
+    if (a1) parts.push('<strong>Problema central:</strong> ' + a1.replace(/\n/g, ' '));
+
+    // Sentence 2: the workflow
+    if (a2) parts.push('<strong>Proceso actual:</strong> ' + a2.replace(/\n/g, ' → '));
+
+    // Sentence 3: tools
+    if (a3) parts.push('<strong>Herramientas involucradas:</strong> ' + a3.replace(/\n/g, ', '));
+
+    // Sentence 4: ideal outcome
+    if (a4) parts.push('<strong>Resultado esperado:</strong> ' + a4.replace(/\n/g, ' '));
+
+    // Sentence 5: template
+    if (t1 || t2) {
+      let template = 'Cada vez que <strong>' + (t1 || '___') + '</strong>, tengo que <strong>' + (t2 || '___') + '</strong>';
+      if (t3) template += ' en <strong>' + t3 + '</strong>';
+      if (t4) template += ', lo cual me toma <strong>' + t4 + '</strong>';
+      if (t5) template += ' y causa <strong>' + t5 + '</strong>';
+      template += '.';
+      parts.push(template);
+    }
+
+    const html = parts.join('<br><br>');
+    document.getElementById('result-text').innerHTML = html;
+
+    // Show result
+    const resultSection = document.getElementById('result-section');
+    resultSection.style.display = 'block';
+    resultSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function copyText() {
+    const el = document.getElementById('result-text');
+    const plain = el.innerText || el.textContent;
+
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(plain).then(() => flashCopied());
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = plain;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      flashCopied();
+    }
+  }
+
+  function flashCopied() {
+    const btn = document.getElementById('copy-btn');
+    btn.textContent = '✓ COPIADO';
+    btn.classList.add('copied');
+    setTimeout(() => {
+      btn.textContent = 'COPIAR';
+      btn.classList.remove('copied');
+    }, 2200);
+  }
+
+  function restart() {
+    // Reset all
+    ['a1','a2','a3','a4'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    ['t1','t2','t3','t4','t5'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    ['c1','c2','c3','c4'].forEach((id, i) => {
+      const el = document.getElementById(id);
+      const maxes = [600,800,400,600];
+      if (el) el.textContent = '0 / ' + maxes[i];
+    });
+
+    document.getElementById('result-section').style.display = 'none';
+    document.getElementById('progress-wrap').style.display = '';
+    document.getElementById('dots').style.display = '';
+
+    // Reset dots
+    for (let i = 1; i <= STEPS; i++) {
+      const dot = document.getElementById('dot-' + i);
+      dot.className = 'dot' + (i === 1 ? ' active' : '');
+    }
+
+    document.getElementById('progress-fill').style.width = '20%';
+    document.getElementById('progress-step-label').textContent = 'Paso 1 de 5';
+    document.getElementById('progress-step-name').textContent = stepNames[0];
+
+    setStep(5, 1);
+    document.getElementById('step-1').classList.add('active');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+</script>
+</body>
+</html>
